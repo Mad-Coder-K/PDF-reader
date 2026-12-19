@@ -1,5 +1,6 @@
 ﻿param(
-    [int]$Port = 8765,
+    [int]$Port = 38765,
+    [int]$PortTries = 40,
     [switch]$NoBrowser
 )
 
@@ -131,15 +132,26 @@ function Get-ListingHtml {
     return $sb.ToString()
 }
 
+$preferredPort = $Port
 $listener = $null
-try {
-    $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
-    $listener.Start()
-} catch {
+for ($offset = 0; $offset -lt $PortTries; $offset++) {
+    $tryPort = $Port + $offset
+    if ($tryPort -gt 65535) { break }
+    $candidate = $null
+    try {
+        $candidate = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $tryPort)
+        $candidate.Start()
+        $listener = $candidate
+        $Port = $tryPort
+        break
+    } catch {
+        if ($candidate) { try { $candidate.Stop() } catch { } }
+    }
+}
+if (-not $listener) {
     Write-Host ""
-    Write-Host "  [ERROR] Cannot start the local server on port $Port."
-    Write-Host "          Another reader window may already be using it."
-    Write-Host "          Close the other window and try again."
+    Write-Host "  [ERROR] No free port could be found (tried $preferredPort to $($preferredPort + $PortTries - 1))."
+    Write-Host "          Close other programs and try again."
     Write-Host ""
     exit 1
 }
@@ -150,6 +162,12 @@ Write-Host ""
 Write-Host "  ============================================================"
 Write-Host "   PDF reader for Online Dictionary Helper"
 Write-Host ""
+if ($Port -ne $preferredPort) {
+    Write-Host "   NOTE: port $preferredPort was busy, using port $Port instead."
+    Write-Host "         (Reading history is stored per port, so this session"
+    Write-Host "          may start with an empty recent-files list.)"
+    Write-Host ""
+}
 Write-Host "   PDF viewer : $viewerUrl"
 Write-Host "   Text files : http://127.0.0.1:$Port/"
 Write-Host ""

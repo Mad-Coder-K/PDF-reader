@@ -7,7 +7,8 @@
  * content), so reopening the same PDF -- even after closing the browser --
  * returns to the same spot.
  *
- * Data lives in localStorage of http://127.0.0.1:8765 only.
+ * Data lives in localStorage of the local reader origin only
+ * (http://127.0.0.1:38765 by default; storage is per port).
  */
 (function () {
   "use strict";

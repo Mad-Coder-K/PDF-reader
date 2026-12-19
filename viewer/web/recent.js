@@ -10,7 +10,8 @@
  *   - { kind: "handle" } : picked through the picker or dropped onto the page
  *   - { kind: "url" }    : a PDF opened as  viewer.html?file=/some/file.pdf
  *
- * Everything is stored locally in IndexedDB (origin http://127.0.0.1:8765).
+ * Everything is stored locally in IndexedDB for the reader's origin
+ * (http://127.0.0.1:38765 by default; storage is per port).
  */
 (function () {
   "use strict";
