@@ -1,0 +1,575 @@
+/* Persistent highlights + notebook for the local PDF reader. */
+
+/* old built-in annotation editors (highlight / draw / text / stamp) never
+   saved anything, so hide their toolbar buttons to avoid confusion */
+#editorHighlight,
+#editorInk,
+#editorFreeText,
+#editorStamp,
+#editorSignature,
+#editorComment,
+#editorModeSeparator {
+  display: none !important;
+}
+
+/* ---- highlight overlay inside each .page ---- */
+.odh-note-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.odh-hl {
+  position: absolute;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* visible highlight fill (one SVG path per annotation, union filled once) */
+.odh-hl-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.odh-hl-path {
+  mix-blend-mode: multiply;
+}
+
+.odh-hl.odh-flash {
+  animation: odh-hl-pulse 0.9s ease-out 2;
+}
+
+@keyframes odh-hl-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(26, 99, 201, 0.85); }
+  70% { box-shadow: 0 0 0 7px rgba(26, 99, 201, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(26, 99, 201, 0); }
+}
+
+.odh-hl-badge {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(42, 43, 46, 0.92);
+  color: #fff;
+  font: 10px/16px system-ui, "Segoe UI", sans-serif;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* ---- selection toolbar ---- */
+#odh-sel-toolbar {
+  position: fixed;
+  z-index: 100002;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(37, 38, 41, 0.97);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  font: 13px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  user-select: none;
+}
+
+#odh-sel-toolbar .odh-sel-color {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+#odh-sel-toolbar .odh-sel-color:hover {
+  transform: scale(1.12);
+}
+
+#odh-sel-toolbar .odh-sel-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+#odh-sel-toolbar .odh-sel-note {
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  background: transparent;
+  color: #f0f0f0;
+  font: 12px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+}
+
+#odh-sel-toolbar .odh-sel-note:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ---- note editor popup ---- */
+#odh-note-editor {
+  position: fixed;
+  z-index: 100003;
+  display: none;
+  width: 330px;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #2a2b2e;
+  color: #eee;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  font: 13px/1.45 system-ui, "Microsoft YaHei", sans-serif;
+}
+
+#odh-note-editor .odh-ed-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+#odh-note-editor .odh-ed-title {
+  flex: 1;
+  font-weight: 600;
+}
+
+#odh-note-editor .odh-ed-page {
+  color: #9aa0a6;
+  font-size: 12px;
+}
+
+#odh-note-editor .odh-ed-excerpt {
+  max-height: 58px;
+  overflow: auto;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #c8cdd2;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+#odh-note-editor .odh-ed-colors {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+#odh-note-editor .odh-ed-color {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+#odh-note-editor .odh-ed-color.odh-active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+#odh-note-editor .odh-ed-text {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  max-height: 200px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #1e1f21;
+  color: #eee;
+  font: inherit;
+  box-sizing: border-box;
+  resize: vertical;
+  outline: none;
+}
+
+#odh-note-editor .odh-ed-text:focus {
+  border-color: #5b8def;
+}
+
+#odh-note-editor .odh-ed-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+#odh-note-editor .odh-ed-spacer {
+  flex: 1;
+}
+
+.odh-ed-btn {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: transparent;
+  color: #ddd;
+  font: 12px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+}
+
+.odh-ed-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.odh-ed-save {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+.odh-ed-save:hover {
+  background: #2f6fd8;
+}
+
+.odh-ed-delete {
+  color: #ff9b9b;
+  border-color: rgba(255, 122, 122, 0.45);
+}
+
+/* ---- notebook toggle button ---- */
+#odh-notes-toggle {
+  position: fixed;
+  left: 150px;
+  bottom: 14px;
+  z-index: 100000;
+  display: none;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background: rgba(42, 43, 46, 0.94);
+  color: #fff;
+  font: 13px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+}
+
+#odh-notes-toggle:hover {
+  background: rgba(58, 59, 63, 0.97);
+}
+
+/* ---- notebook panel ---- */
+#odh-notes-panel {
+  position: fixed;
+  left: 14px;
+  bottom: 56px;
+  z-index: 100000;
+  display: none;
+  flex-direction: column;
+  width: 380px;
+  max-height: 64vh;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(37, 38, 41, 0.97);
+  color: #eee;
+  font: 13px/1.45 system-ui, "Microsoft YaHei", sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+#odh-notes-panel .odh-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+#odh-notes-panel .odh-notes-title {
+  flex: 1;
+  font-weight: 600;
+}
+
+#odh-notes-panel .odh-notes-count {
+  margin-left: 6px;
+  color: #9aa0a6;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+#odh-notes-panel .odh-icon-btn {
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  background: transparent;
+  color: #ddd;
+  font: 12px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+}
+
+#odh-notes-panel .odh-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#odh-notes-panel .odh-notes-list {
+  overflow: auto;
+  padding: 4px 0;
+}
+
+#odh-notes-panel .odh-notes-empty {
+  padding: 14px 12px;
+  color: #9aa0a6;
+}
+
+#odh-notes-panel .odh-notes-hint {
+  padding: 8px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: #9aa0a6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.odh-note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+}
+
+.odh-note-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.odh-note-swatch {
+  flex: none;
+  width: 4px;
+  align-self: stretch;
+  min-height: 30px;
+  border-radius: 2px;
+}
+
+.odh-note-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.odh-note-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: #f1f1f1;
+  word-break: break-word;
+}
+
+.odh-note-text {
+  margin-top: 3px;
+  color: #ffd98a;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.odh-note-meta {
+  margin-top: 2px;
+  color: #9aa0a6;
+  font-size: 12px;
+}
+
+.odh-note-del {
+  flex: none;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #8a8f94;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.odh-note-del:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ---- toast ---- */
+#odh-notes-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 64px;
+  z-index: 100005;
+  max-width: 360px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: rgba(32, 33, 36, 0.94);
+  color: #fff;
+  font: 13px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* ---- freehand ink layer ---- */
+.odh-ink-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.odh-ink-stroke {
+  pointer-events: none;
+}
+
+.odh-ink-stroke.odh-ink-flash {
+  animation: odh-ink-pulse 0.8s ease-in-out 2;
+}
+
+@keyframes odh-ink-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+/* drawing mode cursor / disable text selection while drawing */
+body.odh-draw-mode #viewerContainer,
+body.odh-draw-mode #viewerContainer * {
+  cursor: crosshair !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  touch-action: none !important;
+}
+
+body.odh-ink-eraser #viewerContainer,
+body.odh-ink-eraser #viewerContainer * {
+  cursor: cell !important;
+}
+
+/* pen toggle button */
+#odh-ink-toggle {
+  position: fixed;
+  left: 260px;
+  bottom: 14px;
+  z-index: 100000;
+  display: none;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background: rgba(42, 43, 46, 0.94);
+  color: #fff;
+  font: 13px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+}
+
+#odh-ink-toggle:hover {
+  background: rgba(58, 59, 63, 0.97);
+}
+
+#odh-ink-toggle.odh-on {
+  background: #3b82f6;
+  border-color: #3b82f6;
+}
+
+/* pen / eraser toolbar */
+#odh-ink-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 60px;
+  transform: translateX(-50%);
+  z-index: 100001;
+  display: none;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(37, 38, 41, 0.97);
+  color: #eee;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  font: 13px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  user-select: none;
+  max-width: calc(100vw - 20px);
+}
+
+#odh-ink-bar .odh-ink-btn {
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 7px;
+  background: transparent;
+  color: #ddd;
+  font: 12px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#odh-ink-bar .odh-ink-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#odh-ink-bar .odh-ink-btn.odh-ink-active {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+#odh-ink-bar .odh-ink-done {
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
+}
+
+#odh-ink-bar .odh-ink-sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+#odh-ink-bar .odh-ink-colors {
+  display: flex;
+  gap: 6px;
+}
+
+#odh-ink-bar .odh-ink-color {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+#odh-ink-bar .odh-ink-color.odh-ink-active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+#odh-ink-bar .odh-ink-sizes {
+  display: flex;
+  gap: 4px;
+}
+
+#odh-ink-bar .odh-ink-size {
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  background: transparent;
+  color: #ddd;
+  font: 12px/1.2 system-ui, "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+}
+
+#odh-ink-bar .odh-ink-size.odh-ink-active {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
